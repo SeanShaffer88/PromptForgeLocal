@@ -1,2 +1,86 @@
-# PromptForgeLocal
-Zero-telemetry, 100% offline Windows 11 desktop snippet manager built in Rust for solo developers using AI coding assistants (Claude, Claude Code, ChatGPT, Codex, Cline, local Ollama/DeepSeek models).
+# PromptForge Local
+
+## TL;DR
+
+PromptForge Local is a free, 100% offline, zero-telemetry Windows 11 desktop snippet manager written in Rust. It indexes local code blocks from your own folders, keeps them in a local SQLite database with full-text search, and formats queued snippets into a clean context packet you can paste into Claude, Claude Code, ChatGPT, Codex, Cline, or a local Ollama / DeepSeek workflow. No network, no account, no telemetry — ever.
+
+## What it does
+
+- **Manual snippets** — create, edit, duplicate, pin, and delete snippets in the app.
+- **Watched folders** — index `.rs`, `.gd`, `.lua`, `.js`, `.ts`, `.py`, `.toml`, `.json`, and `.md` files from folders you choose.
+- **Marker extraction** — pull blocks marked `// @snippet:` / `# @snippet:` / `-- @snippet:` … `@endsnippet` out of source files, and fenced code blocks under `### Title` headings out of Markdown.
+- **Full-text search** — instant SQLite FTS5 search over title, stack, tags, notes, and code.
+- **Injection Tray** — queue snippets, reorder them, add a Task Goal, and watch a circular token-budget ring (default target 4,000 tokens, adjustable 1,000–32,000).
+- **Three output formats** — Claude / ChatGPT Markdown, Agent XML (for Claude Code / Codex / Cline), and Minimal Raw.
+- **Secret & path guard** — before you copy, a local scan flags API keys, bearer tokens, `.env` secrets, and hard-coded `C:\Users\<name>\` paths, with one-click **Redact & Copy**.
+- **Stale-source safety** — if an indexed file is deleted or moved, its snippet is marked `[Stale Source]` instead of being silently deleted. You choose **Keep as Manual** or **Remove**.
+- **Tray + hotkey** — minimize to the Windows notification area and summon the app with `Ctrl+Alt+Space`.
+
+## Screenshots
+
+Screenshots are real captures from a Windows machine and will be added from the first Windows run. No placeholder images are shipped.
+
+## Install
+
+Download `PromptForgeLocal-v0.1.0-x64-Setup.exe` or `PromptForgeLocal-v0.1.0-x64-Portable.zip` from GitHub Releases, or build from source:
+
+```powershell
+cargo build --release
+```
+
+The portable build is a single executable. It stores its state only in `./data/snippets.db` and `./config.toml` next to the executable.
+
+## Usage
+
+1. Launch the app — four starter snippets are seeded on first run so it is useful immediately.
+2. Add watch folders in Settings, or paste snippets manually with **+ New Snippet**.
+3. Search, filter by stack or tag, and press **+ Queue** on the snippets you want.
+4. In the Injection Tray, set a Task Goal, pick a format, check the guard pill, then:
+   - **Copy to Clipboard** — `Ctrl+Enter`
+   - **Write INJECT_CONTEXT.md** — `Ctrl+Shift+E` (path configurable in Settings / `config.toml`)
+
+### Command line
+
+Every window capability is also available from the command line:
+
+```text
+promptforge-local --help
+promptforge-local --headless --scan                 Rescan watch folders and exit
+promptforge-local --list [--json]                    List snippets
+promptforge-local --search "<query>" [--json]        Full-text search
+promptforge-local --export --format markdown|xml|raw [--goal "<goal>"] [--out <path>]
+promptforge-local --version
+```
+
+## Configuration
+
+`config.toml` (created next to the executable; see the sample in this repo):
+
+| Key | Meaning |
+| :--- | :--- |
+| `watch_paths` | Folders indexed for snippets |
+| `active_workspace_export_path` | Where **Write INJECT_CONTEXT.md** writes (default `./INJECT_CONTEXT.md`) |
+| `token_budget_target` | Token budget ring target, 1,000–32,000 (default 4,000) |
+| `theme_mode` | `gruvbox` or `contrast` |
+| `minimize_to_tray` | Hide to the notification area on minimize/close |
+| `global_hotkey` | Summon shortcut (default `Ctrl+Alt+Space`) |
+
+## Privacy
+
+100% offline. There are no network crates, no HTTP client, no analytics, and no telemetry in the dependency tree. The database and config never leave your machine.
+
+## Architecture
+
+| Module | Responsibility |
+| :--- | :--- |
+| `src/main.rs` | Bootstrap, single-instance guard, tray + global hotkey lifecycle, CLI |
+| `src/config.rs` | `config.toml` load/save with `schema_version` |
+| `src/db.rs` | SQLite schema (WAL), FTS5 table + sync triggers, CRUD, seeds |
+| `src/indexer.rs` | Folder walker + `notify` watcher, marker / Markdown extraction, dedupe + stale handling |
+| `src/formatter.rs` | The three output templates and the token estimator (`ceil(chars / 3.8)`) |
+| `src/guard.rs` | Secret / sensitive-path scanner and redaction |
+| `src/ui.rs` | Three-column layout, Injection Tray, token ring, themes, tooltips |
+
+## License
+
+MIT — see `LICENSE`.

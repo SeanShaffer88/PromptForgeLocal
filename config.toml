@@ -1,0 +1,9 @@
+# PromptForge Local configuration. 100% offline; this file is local only.
+schema_version = 1
+watch_paths = []
+active_workspace_export_path = "./INJECT_CONTEXT.md"
+token_budget_target = 4000
+theme_mode = "gruvbox"
+minimize_to_tray = true
+global_hotkey = "Ctrl+Alt+Space"
+tray_position = "bottom"

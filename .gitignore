@@ -1,0 +1,7 @@
+/target
+/data/*.db
+/data/*.db-wal
+/data/*.db-shm
+/data/instance.lock
+INJECT_CONTEXT.md
+*.log
