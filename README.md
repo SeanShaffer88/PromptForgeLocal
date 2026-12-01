@@ -18,11 +18,13 @@ PromptForge Local is a free, 100% offline, zero-telemetry Windows 11 desktop sni
 
 ## Screenshots
 
-Screenshots are real captures from a Windows machine and will be added from the first Windows run. No placeholder images are shipped.
+![PromptForge Local running on Windows 11](docs/images/promptforge-main.jpg)
+
+*Real capture from a Windows 11 machine (v0.1.0 UI; the v0.1.1 layout pass widened the search and editor fields).*
 
 ## Install
 
-Download `PromptForgeLocal-v0.1.0-x64-Setup.exe` or `PromptForgeLocal-v0.1.0-x64-Portable.zip` from GitHub Releases, or build from source:
+Download `PromptForgeLocal-v0.1.1-x64-Setup.exe` or `PromptForgeLocal-v0.1.1-x64-Portable.zip` from GitHub Releases, or build from source:
 
 ```powershell
 cargo build --release

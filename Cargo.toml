@@ -1,6 +1,6 @@
 [package]
 name = "promptforge-local"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "100% offline, zero-telemetry Windows snippet manager that formats local code blocks for AI coding workflows"
@@ -31,3 +31,4 @@ strip = true
 [target.'cfg(windows)'.dependencies]
 tray-icon = "0.19"
 global-hotkey = "0.6"
+rfd = "0.15"
