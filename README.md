@@ -24,7 +24,7 @@ PromptForge Local is a free, 100% offline, zero-telemetry Windows 11 desktop sni
 
 ## Install
 
-Download `PromptForgeLocal-v0.1.1-x64-Setup.exe` or `PromptForgeLocal-v0.1.1-x64-Portable.zip` from GitHub Releases, or build from source:
+Download `PromptForgeLocal-v0.1.2-x64-Setup.exe` or `PromptForgeLocal-v0.1.2-x64-Portable.zip` from GitHub Releases, or build from source:
 
 ```powershell
 cargo build --release
@@ -50,7 +50,7 @@ promptforge-local --help
 promptforge-local --headless --scan                 Rescan watch folders and exit
 promptforge-local --list [--json]                    List snippets
 promptforge-local --search "<query>" [--json]        Full-text search
-promptforge-local --export --format markdown|xml|raw [--goal "<goal>"] [--out <path>]
+promptforge-local --export --format markdown|xml|raw [--goal "<goal>"] [--out <path>] [--no-redact]
 promptforge-local --version
 ```
 
@@ -86,3 +86,12 @@ promptforge-local --version
 ## License
 
 MIT — see `LICENSE`.
+
+## Security
+
+- **Redaction by default everywhere:** clipboard copies, `INJECT_CONTEXT.md` exports, and CLI `--export` all pass through the guard redactor. The only unredacted paths are the explicitly labelled **Copy As-Is (Unredacted)** button and the CLI `--no-redact` flag. File exports are always redacted.
+- **Guard scanner:** named regex rules for known key/token shapes, an entropy heuristic for unprefixed high-entropy strings, plus your own regex rules via `custom_secret_patterns` in `config.toml`.
+- **Protect `data/`:** snippets may contain sensitive code and the SQLite database is unencrypted — keep the app folder readable only by your user account. The app runs a SQLite integrity check on open and only warns on failure; it never deletes your data.
+- **Instance lock:** `data/instance.lock` holds the owning PID + timestamp; stale locks (dead PID, unreadable, or older than 24 hours) are reclaimed with a warning instead of blocking startup forever.
+
+Full details: [SECURITY.md](SECURITY.md).

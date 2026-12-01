@@ -1,6 +1,6 @@
 [package]
 name = "promptforge-local"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "MIT"
 description = "100% offline, zero-telemetry Windows snippet manager that formats local code blocks for AI coding workflows"
@@ -9,7 +9,7 @@ rust-version = "1.81"
 [dependencies]
 eframe = "0.29"
 egui = "0.29"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 # FTS5 ships inside the bundled SQLite build (SQLITE_ENABLE_FTS5), so the
 # snippets_fts virtual table needs no separate feature flag.
 notify = "6"
