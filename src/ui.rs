@@ -151,6 +151,137 @@ fn tray_menu_id(s: &str) -> TrayMenuId {
     s.to_string()
 }
 
+/// Lightweight hand-rolled syntax highlighting: comments, strings, keywords,
+/// and numbers get palette colours; everything else stays plain text.
+/// No extra crates — a LayoutJob built token by token.
+pub fn highlight_job(code: &str, language: &str, p: &Palette) -> egui::text::LayoutJob {
+    const KEYWORDS: &[&str] = &[
+        "fn",
+        "let",
+        "mut",
+        "pub",
+        "struct",
+        "enum",
+        "impl",
+        "trait",
+        "for",
+        "in",
+        "if",
+        "else",
+        "match",
+        "return",
+        "use",
+        "mod",
+        "const",
+        "static",
+        "where",
+        "move",
+        "ref",
+        "self",
+        "Self",
+        "true",
+        "false",
+        "func",
+        "var",
+        "extends",
+        "class_name",
+        "signal",
+        "await",
+        "pass",
+        "function",
+        "end",
+        "local",
+        "then",
+        "do",
+        "while",
+        "repeat",
+        "until",
+        "and",
+        "or",
+        "not",
+        "nil",
+        "def",
+        "class",
+        "import",
+        "from",
+        "as",
+        "with",
+        "lambda",
+        "None",
+        "True",
+        "False",
+        "new",
+        "typeof",
+        "async",
+        "export",
+        "default",
+        "switch",
+        "case",
+        "break",
+        "continue",
+    ];
+    let comment_prefix = match language.to_ascii_lowercase().as_str() {
+        "python" | "gdscript" | "toml" => "#",
+        "lua" => "--",
+        _ => "//",
+    };
+    let font = egui::FontId::monospace(13.0);
+    let fmt = |color: Color32| egui::text::TextFormat {
+        font_id: font.clone(),
+        color,
+        ..Default::default()
+    };
+    let mut job = egui::text::LayoutJob::default();
+    for line in code.split_inclusive('\n') {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with(comment_prefix) {
+            job.append(line, 0.0, fmt(p.text_dim));
+            continue;
+        }
+        // Split keeping separators so spacing survives.
+        let mut cur = String::new();
+        let mut in_str: Option<char> = None;
+        let flush = |job: &mut egui::text::LayoutJob, cur: &mut String, in_str: &Option<char>| {
+            if cur.is_empty() {
+                return;
+            }
+            let color = if in_str.is_some() {
+                p.warn
+            } else if KEYWORDS.contains(&cur.as_str()) {
+                p.accent_hover
+            } else if cur.chars().all(|c| c.is_ascii_digit() || c == '.')
+                && cur.chars().any(|c| c.is_ascii_digit())
+            {
+                p.ok
+            } else {
+                p.text
+            };
+            job.append(cur, 0.0, fmt(color));
+            cur.clear();
+        };
+        for ch in line.chars() {
+            if let Some(q) = in_str {
+                cur.push(ch);
+                if ch == q {
+                    flush(&mut job, &mut cur, &in_str);
+                    in_str = None;
+                }
+            } else if ch == '"' || ch == '\'' {
+                flush(&mut job, &mut cur, &in_str);
+                in_str = Some(ch);
+                cur.push(ch);
+            } else if ch.is_alphanumeric() || ch == '_' || ch == '.' {
+                cur.push(ch);
+            } else {
+                flush(&mut job, &mut cur, &in_str);
+                job.append(&ch.to_string(), 0.0, fmt(p.text_dim));
+            }
+        }
+        flush(&mut job, &mut cur, &in_str);
+    }
+    job
+}
+
 pub struct PromptForgeApp {
     pub db: Db,
     pub config: AppConfig,
@@ -411,6 +542,13 @@ impl eframe::App for PromptForgeApp {
         if find_shortcut {
             self.focus_search = true;
         }
+        let save_shortcut = ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::S));
+        if save_shortcut {
+            if let Some(editor) = self.editor.clone() {
+                let _ = self.db.upsert(&editor);
+                self.status = "Saved.".to_string();
+            }
+        }
 
         // Header bar (36px aligned).
         egui::TopBottomPanel::top("header").exact_height(36.0).show(ctx, |ui| {
@@ -477,6 +615,16 @@ impl eframe::App for PromptForgeApp {
                     ui.horizontal(|ui| {
                         ui.text_edit_singleline(&mut self.new_watch_path)
                             .on_hover_text("Type or paste a folder path to watch for snippet files.");
+                        #[cfg(windows)]
+                        if ui
+                            .button("Browse for Folder...")
+                            .on_hover_text("Pick a folder with the Windows folder picker and put its path in the box.")
+                            .clicked()
+                        {
+                            if let Some(dir) = rfd::FileDialog::new().pick_folder() {
+                                self.new_watch_path = dir.display().to_string();
+                            }
+                        }
                         if ui.button("Add Folder Path").on_hover_text("Add this folder to the watched list and scan it now.").clicked() && !self.new_watch_path.trim().is_empty() {
                             self.config.watch_paths.push(self.new_watch_path.trim().to_string());
                             self.new_watch_path.clear();
@@ -579,7 +727,7 @@ impl eframe::App for PromptForgeApp {
         // Center + right columns inside the central panel.
         egui::CentralPanel::default().show(ctx, |ui| {
             let avail = ui.available_width();
-            let center_w = (avail * 0.45).max(220.0);
+            let center_w = (avail * 0.42).max(220.0);
             ui.horizontal_top(|ui| {
                 ui.allocate_ui_with_layout(
                     Vec2::new(center_w, ui.available_height()),
@@ -589,8 +737,9 @@ impl eframe::App for PromptForgeApp {
                     },
                 );
                 ui.separator();
+                let editor_w = (avail - center_w - 24.0).max(240.0);
                 ui.allocate_ui_with_layout(
-                    Vec2::new(ui.available_width(), ui.available_height()),
+                    Vec2::new(editor_w, ui.available_height()),
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         self.editor_column(ui);
@@ -604,7 +753,12 @@ impl eframe::App for PromptForgeApp {
 impl PromptForgeApp {
     fn center_column(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let resp = ui.text_edit_singleline(&mut self.search);
+            let search_w = (ui.available_width() - 200.0).max(120.0);
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut self.search)
+                    .desired_width(search_w)
+                    .hint_text("Search snippets... (Ctrl+F)"),
+            );
             let resp = resp.on_hover_text("Instant full-text search over titles, stacks, tags, notes, and code. Shortcut: Ctrl+F.");
             if self.focus_search {
                 resp.request_focus();
@@ -663,22 +817,24 @@ impl PromptForgeApp {
         };
         ui.heading("Snippet");
         let mut changed = false;
+        let field_w = ui.available_width();
         ui.horizontal(|ui| {
             ui.label("Title");
             changed |= ui
-                .text_edit_singleline(&mut editor.title)
+                .add(egui::TextEdit::singleline(&mut editor.title).desired_width(field_w - 60.0))
                 .on_hover_text("The snippet's name, shown in lists and in the exported packet.")
                 .changed();
         });
         ui.horizontal(|ui| {
             ui.label("Language");
-            changed |= ui.text_edit_singleline(&mut editor.language).on_hover_text("The code language, used for the code fence in Markdown output, for example rust, gdscript, lua.").changed();
+            changed |= ui.add(egui::TextEdit::singleline(&mut editor.language).desired_width(120.0)).on_hover_text("The code language, used for the code fence in Markdown output, for example rust, gdscript, lua.").changed();
             ui.label("Stack");
-            changed |= ui.text_edit_singleline(&mut editor.stack).on_hover_text("The stack or project group, for example godot-4.7, win32-egui, wow-addon, userscript, general.").changed();
+            changed |= ui.add(egui::TextEdit::singleline(&mut editor.stack).desired_width(140.0)).on_hover_text("The stack or project group, for example godot-4.7, win32-egui, wow-addon, userscript, general.").changed();
         });
         ui.horizontal(|ui| {
             ui.label("Tags");
-            let resp = ui.text_edit_singleline(&mut self.tags_text);
+            let resp = ui
+                .add(egui::TextEdit::singleline(&mut self.tags_text).desired_width(field_w - 60.0));
             let resp = resp
                 .on_hover_text("Comma-separated tags used for filtering, stored as a JSON list.");
             if resp.changed() {
@@ -700,11 +856,19 @@ impl PromptForgeApp {
             .changed();
         ui.label("Code");
         let mut code = editor.code.clone();
+        let p = palette(self.config.theme_mode);
+        let lang = editor.language.clone();
+        let mut layouter = |ui: &egui::Ui, text: &str, wrap_width: f32| {
+            let mut job = highlight_job(text, &lang, &p);
+            job.wrap.max_width = wrap_width;
+            ui.fonts(|f| f.layout_job(job))
+        };
         let resp = ui.add(
             egui::TextEdit::multiline(&mut code)
                 .font(egui::TextStyle::Monospace)
                 .desired_rows(14)
-                .desired_width(f32::INFINITY),
+                .desired_width(f32::INFINITY)
+                .layouter(&mut layouter),
         );
         resp.on_hover_text(
             "The snippet's code. Use a monospace editor; the content is stored exactly as typed.",
@@ -809,7 +973,11 @@ impl PromptForgeApp {
                 }
                 ui.horizontal(|ui| {
                     ui.label("Task Goal");
-                    ui.text_edit_singleline(&mut self.task_goal)
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.task_goal)
+                            .desired_width(460.0)
+                            .hint_text("Optional goal for this packet..."),
+                    )
                         .on_hover_text("Optional one-line goal placed at the top of the exported packet so the AI knows the task.");
                 });
                 egui::ComboBox::from_id_salt("format")
