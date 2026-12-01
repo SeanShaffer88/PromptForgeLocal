@@ -164,7 +164,22 @@ impl Db {
         let conn = Connection::open(path).map_err(|e| e.to_string())?;
         let db = Db { conn };
         db.init()?;
+        if !db.integrity_ok() {
+            // Warn only: never delete or rewrite user data on suspicion.
+            eprintln!(
+                "Warning: database integrity check failed for {}.                  The file was left untouched; consider restoring from a backup.",
+                path.display()
+            );
+        }
         Ok(db)
+    }
+
+    /// Lightweight SQLite integrity check (`PRAGMA quick_check`).
+    pub fn integrity_ok(&self) -> bool {
+        self.conn
+            .query_row("PRAGMA quick_check", [], |r| r.get::<_, String>(0))
+            .map(|result| result == "ok")
+            .unwrap_or(false)
     }
 
     #[cfg(test)]
@@ -474,5 +489,16 @@ mod tests {
         assert_eq!(got.use_count, 1);
         db.delete(&s.id).expect("delete");
         assert!(db.get(&s.id).expect("get").is_none());
+    }
+}
+
+#[cfg(test)]
+mod integrity_tests {
+    use super::*;
+
+    #[test]
+    fn integrity_ok_on_healthy_db() {
+        let db = Db::open_in_memory().expect("open in-memory db");
+        assert!(db.integrity_ok());
     }
 }
