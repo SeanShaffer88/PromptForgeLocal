@@ -317,6 +317,32 @@ pub struct PromptForgeApp {
     focus_search: bool,
 }
 
+/// The single payload builder every outbound path uses, so clipboard,
+/// file export, and the CLI can never diverge: format the packet, then
+/// redact unless the caller explicitly asked for the raw text.
+pub fn build_outbound(
+    format: OutputFormat,
+    snippets: &[Snippet],
+    goal: &str,
+    user_patterns: &[String],
+    redacted: bool,
+) -> String {
+    let text = format_packet(format, snippets, goal);
+    if redacted {
+        guard::redact_with(&text, user_patterns)
+    } else {
+        text
+    }
+}
+
+/// Write text to a file, creating parent directories as needed.
+pub fn write_text_file(path: &std::path::Path, text: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(path, text).map_err(|e| e.to_string())
+}
+
 impl PromptForgeApp {
     pub fn new(db: Db, config: AppConfig) -> PromptForgeApp {
         let watcher = indexer::watch_paths(&config.watch_paths).ok();
@@ -389,34 +415,43 @@ impl PromptForgeApp {
     }
 
     pub fn copy_payload(&mut self, redacted: bool) {
-        let mut text = self.payload();
-        if redacted {
-            text = guard::redact(&text);
-        }
-        match arboard::Clipboard::new() {
-            Ok(mut clip) => match clip.set_text(text) {
-                Ok(()) => {
-                    let ids = self.queue.clone();
-                    let _ = self.db.increment_use(&ids);
-                    self.status = "Copied to clipboard.".to_string();
-                }
-                Err(e) => self.status = format!("Clipboard failed: {e}"),
-            },
-            Err(e) => self.status = format!("Clipboard unavailable: {e}"),
+        let text = build_outbound(
+            self.format,
+            &self.queued_snippets(),
+            &self.task_goal,
+            &self.config.custom_secret_patterns,
+            redacted,
+        );
+        match crate::clipboard::set_text(text) {
+            Ok(()) => {
+                let ids = self.queue.clone();
+                let _ = self.db.increment_use(&ids);
+                self.status = if redacted {
+                    "Copied to clipboard (redacted).".to_string()
+                } else {
+                    "Copied to clipboard as-is (unredacted).".to_string()
+                };
+            }
+            Err(e) => self.status = e,
         }
     }
 
     pub fn write_export(&mut self) {
-        let text = self.payload();
+        // File export is always redacted: the file outlives the session
+        // and is read by other tools, so it never carries raw secrets.
+        let text = build_outbound(
+            self.format,
+            &self.queued_snippets(),
+            &self.task_goal,
+            &self.config.custom_secret_patterns,
+            true,
+        );
         let path = self.config.export_file_path();
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        match std::fs::write(&path, text) {
+        match write_text_file(&path, &text) {
             Ok(()) => {
                 let ids = self.queue.clone();
                 let _ = self.db.increment_use(&ids);
-                self.status = format!("Wrote {}", path.display());
+                self.status = format!("Wrote {} (redacted)", path.display());
             }
             Err(e) => self.status = format!("Write failed: {e}"),
         }
@@ -534,7 +569,7 @@ impl eframe::App for PromptForgeApp {
             )
         });
         if copy_shortcut {
-            self.copy_payload(false);
+            self.copy_payload(true);
         }
         if export_shortcut {
             self.write_export();
@@ -989,7 +1024,7 @@ impl PromptForgeApp {
                         }
                     });
                 let payload = self.payload();
-                let report = guard::scan(&payload);
+                let report = guard::scan_with(&payload, &self.config.custom_secret_patterns);
                 if report.is_clean() {
                     ui.label("Guard: Clean").on_hover_text("The guard scanned the queued payload and found no API keys, bearer tokens, .env secrets, or user profile paths.");
                 } else {
@@ -1004,13 +1039,13 @@ impl PromptForgeApp {
                     }
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Copy to Clipboard (Ctrl+Enter)").on_hover_text("Format the queued snippets and copy them to the clipboard. Each queued snippet's use count goes up by one.").clicked() {
+                    if ui.button("Copy to Clipboard (Ctrl+Enter)").on_hover_text("Format the queued snippets and copy them to the clipboard, with secrets redacted. Each queued snippet's use count goes up by one.").clicked() {
+                        self.copy_payload(true);
+                    }
+                    if ui.button("Copy As-Is (Unredacted)").on_hover_text("Copy exactly as formatted, WITHOUT redaction, even if the guard found matches. Only use this when you are sure the payload contains no secrets.").clicked() {
                         self.copy_payload(false);
                     }
-                    if ui.button("Copy As-Is").on_hover_text("Copy exactly as formatted, without redaction, even if the guard found matches.").clicked() {
-                        self.copy_payload(false);
-                    }
-                    if ui.button("Write INJECT_CONTEXT.md (Ctrl+Shift+E)").on_hover_text("Write the formatted packet to the export path so command-line coding agents can read it as INJECT_CONTEXT.md.").clicked() {
+                    if ui.button("Write INJECT_CONTEXT.md (Ctrl+Shift+E)").on_hover_text("Write the formatted packet to the export path so command-line coding agents can read it as INJECT_CONTEXT.md. Exports are always redacted.").clicked() {
                         self.write_export();
                     }
                     if ui.button("Clear Tray").on_hover_text("Remove every snippet from the tray. Nothing is deleted.").clicked() {
@@ -1021,5 +1056,40 @@ impl PromptForgeApp {
             let used = total_tokens(&self.queued_snippets());
             token_ring(ui, used, self.config.token_budget_target, p);
         });
+    }
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    fn snippet_with_secret() -> Snippet {
+        Snippet::new_manual(
+            "Deploy helper",
+            "rust",
+            "general",
+            "let key = \"sk-1234567890abcdef\";\nlet other = \"Xk9mQ2vR8wZ4pL7nB3sD6fH1jK\";",
+        )
+    }
+
+    #[test]
+    fn export_to_temp_file_is_redacted() {
+        let snippets = vec![snippet_with_secret()];
+        let text = build_outbound(OutputFormat::Markdown, &snippets, "goal", &[], true);
+        let dir = std::env::temp_dir().join(format!("pf-export-test-{}", std::process::id()));
+        let path = dir.join("INJECT_CONTEXT.md");
+        write_text_file(&path, &text).expect("write export");
+        let written = std::fs::read_to_string(&path).expect("read export");
+        assert!(written.contains("[REDACTED_SECRET]"), "got: {written}");
+        assert!(!written.contains("sk-1234567890abcdef"));
+        assert!(!written.contains("Xk9mQ2vR8wZ4pL7nB3sD6fH1jK"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unredacted_outbound_is_explicit_only() {
+        let snippets = vec![snippet_with_secret()];
+        let raw = build_outbound(OutputFormat::Markdown, &snippets, "", &[], false);
+        assert!(raw.contains("sk-1234567890abcdef"));
     }
 }

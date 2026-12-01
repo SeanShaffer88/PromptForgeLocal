@@ -48,6 +48,9 @@ pub struct AppConfig {
     pub tray_position: TrayPosition,
     pub window_width: Option<f32>,
     pub window_height: Option<f32>,
+    /// Extra secret patterns (regex) for the guard scanner, on top of
+    /// the built-in rules. Invalid patterns are ignored, never fatal.
+    pub custom_secret_patterns: Vec<String>,
 }
 
 impl Default for AppConfig {
@@ -63,6 +66,7 @@ impl Default for AppConfig {
             tray_position: TrayPosition::Bottom,
             window_width: None,
             window_height: None,
+            custom_secret_patterns: Vec::new(),
         }
     }
 }
