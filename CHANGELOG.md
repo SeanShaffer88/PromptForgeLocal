@@ -1,6 +1,11 @@
 # Changelog
 
-## [0.2.2] — Unreleased
+## [0.2.3] — Unreleased
+
+- **Critical fix:** the v0.2 window opened blank on real hardware — several hand-declared Direct2D/DirectWrite vtable indices were off by one (DrawBitmap sits between FillOpacityMask and DrawText), so `EndDraw` was never actually called and no frame was ever presented. All indices re-counted against the SDK layout (DrawText 28, DrawTextLayout 29, Clear 46, BeginDraw 47, EndDraw 48, GetSize 52, HwndResize 57; TextLayout GetMetrics 45, HitTestPoint 47, HitTestTextPosition 48).
+- The app now writes `promptforge.log` beside its config (startup, graphics init, first presented frame, EndDraw failures) so a broken start leaves evidence; render-target creation failures surface in the status line instead of being swallowed.
+
+## [0.2.2] — 2026-12-01
 
 Final release of the v0.2 line: no functional changes. Carries the token-level highlighting and embedded icon from 0.2.1, plus CI maintenance (actions/checkout v5, clearing the Node 20 deprecation warning).
 
