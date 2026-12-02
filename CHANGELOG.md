@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.5] - 2026-12-01
+
+### Fixed
+- The real crash: the v0.2.3/v0.2.4 builds died inside the first paint. The vtable indices are now extracted mechanically from the SDK headers instead of hand-counted (DrawText 27, DrawTextLayout 28, Clear 47, BeginDraw 48, EndDraw 49, GetSize 53, Resize 58; TextLayout GetMetrics 60, HitTestPoint 64, HitTestTextPosition 65). Two earlier hand-counted maps were each off by one in different places — one produced the blank window, the next produced the crash.
+
 ## [0.2.4] - 2026-12-01
 
 ### Added
