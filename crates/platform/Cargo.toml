@@ -1,0 +1,25 @@
+[package]
+name = "promptforge-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PromptForge Local platform layer: every unsafe block and Win32/Direct2D FFI call lives here, behind small safe interfaces."
+
+[target.'cfg(windows)'.dependencies]
+# windows-sys covers the flat Win32 APIs. Direct2D/DirectWrite are COM
+# interfaces, which windows-sys does not ship — those vtables are declared
+# by hand in `d2d.rs`, keeping this crate's dependency surface minimal.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
