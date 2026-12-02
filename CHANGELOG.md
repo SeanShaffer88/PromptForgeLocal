@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.4] - 2026-12-01
+
+### Added
+- Session logger: `run.log` beside the exe records timestamped startup milestones, every UI action, errors, and panics — with API keys, passwords, and tokens redacted by the secret guard before anything is written.
+- Exit handler: if the program exits due to an error or an unhandled crash, `run.log` opens automatically in your default text editor. A clean exit leaves it on disk unopened.
+
 ## [0.2.3] — Unreleased
 
 - **Critical fix:** the v0.2 window opened blank on real hardware — several hand-declared Direct2D/DirectWrite vtable indices were off by one (DrawBitmap sits between FillOpacityMask and DrawText), so `EndDraw` was never actually called and no frame was ever presented. All indices re-counted against the SDK layout (DrawText 28, DrawTextLayout 29, Clear 46, BeginDraw 47, EndDraw 48, GetSize 52, HwndResize 57; TextLayout GetMetrics 45, HitTestPoint 47, HitTestTextPosition 48).
