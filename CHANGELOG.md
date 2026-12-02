@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.6] - 2026-12-01
+
+### Fixed
+- Snippet rows couldn't be clicked: the list's background hit area was registered after the per-row hits, and hit-testing scans newest-first, so the background shadowed every row and its tray checkbox. The background now registers first and rows win, as intended.
+
 ## [0.2.5] - 2026-12-01
 
 ### Fixed

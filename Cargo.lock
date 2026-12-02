@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "promptforge-core"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "blake3",
  "regex",
@@ -245,7 +245,7 @@ dependencies = [
 
 [[package]]
 name = "promptforge-local"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "promptforge-core",
  "promptforge-platform",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "promptforge-platform"
-version = "0.2.5"
+version = "0.2.6"
 dependencies = [
  "windows-sys",
 ]
