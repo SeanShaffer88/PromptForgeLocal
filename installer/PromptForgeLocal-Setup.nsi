@@ -4,7 +4,7 @@
 ; (your snippet database) unless it is empty.
 Unicode true
 Name "PromptForge Local"
-OutFile "PromptForgeLocal-v0.2.5-x64-Setup.exe"
+OutFile "PromptForgeLocal-v0.2.6-x64-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\PromptForge Local"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
@@ -23,7 +23,7 @@ Section "Install"
     CreateShortcut "$SMPROGRAMS\PromptForge Local.lnk" "$INSTDIR\promptforge-local.exe"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromptForgeLocal" "DisplayName" "PromptForge Local"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromptForgeLocal" "UninstallString" "$INSTDIR\Uninstall.exe"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromptForgeLocal" "DisplayVersion" "0.2.5"
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromptForgeLocal" "DisplayVersion" "0.2.6"
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\PromptForgeLocal" "Publisher" "Sean Shaffer"
 SectionEnd
 
