@@ -1,11 +1,15 @@
 # Changelog
 
-## [0.2.1] — Unreleased
+## [0.2.2] — Unreleased
+
+Final release of the v0.2 line: no functional changes. Carries the token-level highlighting and embedded icon from 0.2.1, plus CI maintenance (actions/checkout v5, clearing the Node 20 deprecation warning).
+
+## [0.2.1] — 2026-12-01
 
 - Token-level syntax highlighting in the editor: comments, strings, keywords, and numbers are coloured per theme (Gruvbox / High Contrast), replacing the line-based comment tinting.
 - Custom application icon (Gruvbox prompt glyph) embedded into the executable and used for the window and tray icon, with the stock icon as fallback when the resource is not linked.
 
-## [0.2.0] — Unreleased
+## [0.2.0] — 2026-12-01
 
 Ground-up rewrite under the Custom, Modular, Self-Contained Engineering directive:
 
