@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] — Unreleased
+
+- Token-level syntax highlighting in the editor: comments, strings, keywords, and numbers are coloured per theme (Gruvbox / High Contrast), replacing the line-based comment tinting.
+- Custom application icon (Gruvbox prompt glyph) embedded into the executable and used for the window and tray icon, with the stock icon as fallback when the resource is not linked.
+
 ## [0.2.0] — Unreleased
 
 Ground-up rewrite under the Custom, Modular, Self-Contained Engineering directive:
