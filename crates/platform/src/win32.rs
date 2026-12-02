@@ -93,6 +93,20 @@ pub trait Handler {
     fn on_event(&mut self, ev: Event, win: &Window);
 }
 
+/// The app's embedded icon (resource id 1, linked from
+/// `assets/resource.rc`), falling back to the stock application icon
+/// when the resource is not linked (e.g. non-MinGW toolchains).
+unsafe fn app_hicon() -> HICON {
+    let module = GetModuleHandleW(ptr::null());
+    if !module.is_null() {
+        let icon = LoadIconW(module, ptr::without_provenance_mut::<u16>(1));
+        if !icon.is_null() {
+            return icon;
+        }
+    }
+    LoadIconW(ptr::null_mut(), IDI_APPLICATION)
+}
+
 #[derive(Clone, Copy)]
 pub struct Window {
     hwnd: HWND,
@@ -345,7 +359,7 @@ pub fn run_message_loop<H: Handler>(
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinstance,
-            hIcon: LoadIconW(ptr::null_mut(), IDI_APPLICATION),
+            hIcon: app_hicon(),
             hCursor: LoadCursorW(ptr::null_mut(), IDC_ARROW),
             hbrBackground: 0 as HBRUSH,
             lpszMenuName: ptr::null(),
@@ -466,7 +480,7 @@ impl TrayMenu {
         data.uID = 1;
         data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
         data.uCallbackMessage = WM_TRAYICON;
-        data.hIcon = unsafe { LoadIconW(ptr::null_mut(), IDI_APPLICATION) };
+        data.hIcon = unsafe { app_hicon() };
         let tip = wide(tooltip);
         let n = tip.len().min(data.szTip.len() - 1);
         data.szTip[..n].copy_from_slice(&tip[..n]);
