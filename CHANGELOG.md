@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0] — Unreleased
+
+Ground-up rewrite under the Custom, Modular, Self-Contained Engineering directive:
+
+- **Custom UI from scratch:** the egui/eframe front end is gone. The window is hand-drawn Direct2D/DirectWrite on a hand-written Win32 layer — own layout, own text editor (caret, selection, scrolling), own list, own token ring, Gruvbox Red + High Contrast Red palettes. No UI framework.
+- **Workspace architecture:** `promptforge-core` (storage, guard, formatter, indexer, config — no UI, no FFI, headless-tested), `promptforge-platform` (every `unsafe` block and OS call quarantined here: window, clipboard, tray, hotkey, folder picker, directory watcher, instance lock), and the app binary.
+- **Unified command architecture:** every interaction — buttons, shortcuts, tray menu, CLI verbs — dispatches through one `Command` registry in core; the UI renders immutable snapshots and never touches the database directly.
+- **Typed errors:** core reports `CoreError` variants per module instead of stringly errors at the boundary.
+- **Dependencies removed:** eframe, egui, arboard, notify, tray-icon, global-hotkey, rfd (and their transitive trees). Direct2D/DirectWrite COM vtables are declared by hand because windows-sys ships none. Remaining dependencies are registered in `docs/DEPENDENCIES.md` with justifications.
+- All 0.1.2 security behaviour is preserved: redaction by default on every outbound path, entropy-strengthened guard, quick_check on open, stale-lock reclaim.
+
+
 ## [0.1.2] — Unreleased
 
 Security pass (audit fixes):

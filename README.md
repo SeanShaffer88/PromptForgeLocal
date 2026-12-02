@@ -4,6 +4,11 @@
 
 PromptForge Local is a free, 100% offline, zero-telemetry Windows 11 desktop snippet manager written in Rust. It indexes local code blocks from your own folders, keeps them in a local SQLite database with full-text search, and formats queued snippets into a clean context packet you can paste into Claude, Claude Code, ChatGPT, Codex, Cline, or a local Ollama / DeepSeek workflow. No network, no account, no telemetry — ever.
 
+
+## Architecture (v0.2.0)
+
+Ground-up rewrite under the Custom, Modular, Self-Contained Engineering directive: the UI is hand-drawn Direct2D/DirectWrite on a hand-written Win32 layer (no UI framework), split into `promptforge-core` (headless engines + one command registry for GUI and CLI alike), `promptforge-platform` (all OS/FFI code quarantined), and the app shell. Full audit: `docs/ARCHITECTURE_AUDIT.md`; dependency register: `docs/DEPENDENCIES.md`.
+
 ## What it does
 
 - **Manual snippets** — create, edit, duplicate, pin, and delete snippets in the app.
