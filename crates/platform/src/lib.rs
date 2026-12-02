@@ -12,7 +12,7 @@ pub mod win32;
 
 #[cfg(windows)]
 pub use win32::{
-    attach_parent_console, pick_folder, register_toggle_hotkey, run_message_loop,
+    attach_parent_console, open_text_file, pick_folder, register_toggle_hotkey, run_message_loop,
     set_clipboard_text, unregister_toggle_hotkey, watch_paths, ClipboardOutcome, Event, Handler,
     InstanceLock, TrayMenu, Watcher, Window,
 };

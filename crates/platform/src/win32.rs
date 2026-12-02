@@ -29,8 +29,8 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     MOD_CONTROL, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
-    NOTIFYICONDATAW,
+    ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
@@ -856,5 +856,22 @@ extern "system" {
 pub fn attach_parent_console() {
     unsafe {
         AttachConsole(0xFFFF_FFFF /* ATTACH_PARENT_PROCESS */);
+    }
+}
+
+/// Open a file with its default application (used to pop the log open in
+/// the user's text editor after exit).
+pub fn open_text_file(path: &std::path::Path) {
+    let op = wide("open");
+    let file = wide(&path.to_string_lossy());
+    unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            file.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        );
     }
 }
