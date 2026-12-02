@@ -74,7 +74,6 @@ Audit of PromptForge Local v0.2.0 against SEAN's architecture directive
 - Windows runtime of the new UI is **Unverified** until SEAN runs it —
   the vtable indices are header-checked and the target compiles/links,
   but only a real Windows session proves the drawing paths.
-- Editor syntax highlighting is line-based (comment lines tinted);
-  token-level highlighting from v0.1.1 has not been re-implemented yet.
-- The tray icon uses the stock application icon; the custom `.ico`
-  resource from v0.1.x is not wired into the hand-rolled build yet.
+- (Resolved in 0.2.1) Editor highlighting is token-level (comments,
+  strings, keywords, numbers), and the custom `.ico` is embedded via
+  `assets/resource.rc` + build.rs (windres) and used for window/tray.
