@@ -290,6 +290,7 @@ mod gui {
         /// RAII guard: held for the app's lifetime, removes the lock
         /// file on drop. Never read directly.
         pub _lock: Option<InstanceLock>,
+        pub logged_first_frame: bool,
         pub started: bool,
     }
 
@@ -477,6 +478,7 @@ mod gui {
                 tray_icon: None,
                 watcher: None,
                 _lock: lock,
+                logged_first_frame: false,
                 started: false,
             })
         }
@@ -689,6 +691,7 @@ mod gui {
                         self.d2d = Some(d);
                     }
                     Err(e) => {
+                        log_line(&format!("Direct2D init failed: {e}"));
                         self.status = e;
                         return;
                     }
@@ -697,21 +700,47 @@ mod gui {
             if self.target.is_none() {
                 if let Some(d) = &self.d2d {
                     let (w, h) = win.client_size();
-                    self.target = d
-                        .create_render_target(win.hwnd() as isize, w.max(1), h.max(1))
-                        .ok();
+                    match d.create_render_target(win.hwnd() as isize, w.max(1), h.max(1)) {
+                        Ok(t) => self.target = Some(t),
+                        Err(e) => {
+                            log_line(&format!("render target creation failed: {e}"));
+                            self.status = e;
+                        }
+                    }
                 }
             }
         }
     }
 
     pub fn run_gui(lock: Option<InstanceLock>) -> Result<(), String> {
+        log_line(&format!(
+            "PromptForge Local {} starting",
+            env!("CARGO_PKG_VERSION")
+        ));
         let app = App::new(lock)?;
         promptforge_platform::run_message_loop("PromptForge Local", 1280, 800, AppHandler { app })
     }
 
     pub struct AppHandler {
         pub app: App,
+    }
+
+    /// Append one line to `promptforge.log` beside the config, so a
+    /// broken start on a real machine leaves evidence behind.
+    pub fn log_line(msg: &str) {
+        let path = AppConfig::base_dir().join("promptforge.log");
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "[{secs}] {msg}");
+        }
     }
 
     pub const TIMER_BLINK: u32 = 9;
@@ -1373,8 +1402,14 @@ mod gui {
             }
 
             match t.end() {
-                Ok(()) => {}
-                Err(_) => {
+                Ok(()) => {
+                    if !self.logged_first_frame {
+                        self.logged_first_frame = true;
+                        log_line("first frame presented");
+                    }
+                }
+                Err(e) => {
+                    log_line(&format!("EndDraw failed: {e}"));
                     // Render target lost (device change etc.) — rebuild.
                     self.target = None;
                     self.paint_after_recreate(win);
