@@ -605,6 +605,7 @@ mod gui {
         }
 
         pub fn button(&mut self, name: &str, win: &Window) {
+            log_line(&format!("action: {name}"));
             match name {
                 "new" => {
                     self.selected_id = None;
@@ -717,30 +718,72 @@ mod gui {
             "PromptForge Local {} starting",
             env!("CARGO_PKG_VERSION")
         ));
-        let app = App::new(lock)?;
-        promptforge_platform::run_message_loop("PromptForge Local", 1280, 800, AppHandler { app })
+        let app = App::new(lock).map_err(|e| {
+            log_line(&format!("app init failed: {e}"));
+            e
+        })?;
+        log_line("app created (graphics ready); entering message loop");
+        let result = promptforge_platform::run_message_loop(
+            "PromptForge Local",
+            1280,
+            800,
+            AppHandler { app },
+        );
+        match &result {
+            Ok(()) => log_line("message loop ended (window closed)"),
+            Err(e) => log_line(&format!("message loop failed: {e}")),
+        }
+        result
     }
 
     pub struct AppHandler {
         pub app: App,
     }
 
-    /// Append one line to `promptforge.log` beside the config, so a
-    /// broken start on a real machine leaves evidence behind.
+    /// Session logger: append one timestamped line to `run.log` beside
+    /// the exe. Every message passes through the secret guard's
+    /// redactor first, so API keys, passwords, and tokens never reach
+    /// the log in clear text.
     pub fn log_line(msg: &str) {
-        let path = AppConfig::base_dir().join("promptforge.log");
+        let path = AppConfig::base_dir().join("run.log");
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        // UTC timestamp from the epoch count (no date dependency).
+        let days = (secs / 86_400) as i64;
+        let tod = secs % 86_400;
+        let (y, mo, d) = civil_from_days(days);
+        let stamp = format!(
+            "{y:04}-{mo:02}-{d:02} {:02}:{:02}:{:02} UTC",
+            tod / 3600,
+            (tod / 60) % 60,
+            tod % 60
+        );
+        let safe = promptforge_core::guard::redact(msg);
         if let Ok(mut f) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(&path)
         {
             use std::io::Write;
-            let _ = writeln!(f, "[{secs}] {msg}");
+            let _ = writeln!(f, "[{stamp}] {safe}");
         }
+    }
+
+    /// Days since 1970-01-01 → (year, month, day); Howard Hinnant's
+    /// civil-from-days algorithm.
+    fn civil_from_days(z: i64) -> (i64, u32, u32) {
+        let z = z + 719_468;
+        let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+        let doe = (z - era * 146_097) as u64;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe as i64 + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+        (if m <= 2 { y + 1 } else { y }, m, d)
     }
 
     pub const TIMER_BLINK: u32 = 9;
@@ -852,6 +895,9 @@ mod gui {
                 return;
             };
             self.hits.clear();
+            if !self.logged_first_frame {
+                log_line("first paint entered");
+            }
             t.begin();
             t.clear(pal.bg);
 
@@ -1940,14 +1986,29 @@ fn main() {
     }
     #[cfg(windows)]
     {
+        // Exit handler, crash half: release builds abort on panic, so
+        // the hook logs the reason (redacted) and pops run.log open in
+        // the default text editor before the process dies.
+        std::panic::set_hook(Box::new(|info| {
+            let where_ = info
+                .location()
+                .map(|l| format!("{}:{}", l.file(), l.line()))
+                .unwrap_or_else(|| "?".into());
+            gui::log_line(&format!("PANIC at {where_}: {info}"));
+            promptforge_platform::open_text_file(&AppConfig::base_dir().join("run.log"));
+        }));
         // Single instance: a second launch exits quietly.
         let lock_path = AppConfig::base_dir().join("promptforge.lock");
         let lock = promptforge_platform::InstanceLock::acquire(lock_path);
         if lock.is_none() {
             return;
         }
+        // Exit handler, error half: a failed start/loop also opens
+        // run.log; a clean exit leaves it on disk unopened.
         if let Err(e) = gui::run_gui(lock) {
             eprintln!("PromptForge Local failed to start: {e}");
+            gui::log_line(&format!("fatal: {e}"));
+            promptforge_platform::open_text_file(&AppConfig::base_dir().join("run.log"));
         }
     }
     #[cfg(not(windows))]
