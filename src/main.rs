@@ -1060,6 +1060,11 @@ mod gui {
             let item_h = u(54.0);
             let mut ly = list_top - self.list_scroll;
             let snippets = self.snapshot.snippets.clone();
+            // ListArea goes in FIRST: hit_at scans in reverse, so the
+            // per-row hits pushed below must come after it — when the
+            // area was pushed last it shadowed every row and checkbox
+            // and list clicks did nothing (field report, v0.2.5).
+            self.hits.push((self.list_rect, Action::ListArea));
             for snip in &snippets {
                 let rect = RectF::new(
                     mid_x + u(4.0),
@@ -1133,7 +1138,6 @@ mod gui {
                 }
                 ly += item_h;
             }
-            self.hits.push((self.list_rect, Action::ListArea));
 
             // Right: editor.
             let ed_x = mid_x + mid_w;
