@@ -1,0 +1,17 @@
+[package]
+name = "promptforge-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "PromptForge Local core engines: storage, secret guard, formatting, indexing, config, command registry. No UI, no platform FFI, headless-testable."
+
+[dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+# FTS5 ships inside the bundled SQLite build (SQLITE_ENABLE_FTS5), so the
+# snippets_fts virtual table needs no separate feature flag.
+regex = "1"
+blake3 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+uuid = { version = "1", features = ["v4"] }
