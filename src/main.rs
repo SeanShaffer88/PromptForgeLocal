@@ -44,6 +44,9 @@ mod gui {
         pub selection: ColorF,
         pub field: ColorF,
         pub warn: ColorF,
+        pub string: ColorF,
+        pub keyword: ColorF,
+        pub number: ColorF,
     }
 
     pub fn palette(theme: ThemeMode) -> Palette {
@@ -61,6 +64,9 @@ mod gui {
                 selection: ColorF::from_hex(0x3d0000),
                 field: ColorF::from_hex(0x101010),
                 warn: ColorF::from_hex(0xffd60a),
+                string: ColorF::from_hex(0x00ff88),
+                keyword: ColorF::from_hex(0xffff00),
+                number: ColorF::from_hex(0x00ffff),
             },
             _ => Palette {
                 bg: ColorF::from_hex(0x1d2021),
@@ -75,6 +81,9 @@ mod gui {
                 selection: ColorF::from_hex(0x3c3836),
                 field: ColorF::from_hex(0x1d2021),
                 warn: ColorF::from_hex(0xfabd2f),
+                string: ColorF::from_hex(0xb8bb26),
+                keyword: ColorF::from_hex(0xfe8019),
+                number: ColorF::from_hex(0xd3869b),
             },
         }
     }
@@ -287,6 +296,153 @@ mod gui {
     pub const TRAY_MENU_OPEN: u32 = 1001;
     pub const TRAY_MENU_QUIT: u32 = 1002;
     pub const TIMER_DEBOUNCE: u32 = 7;
+
+    #[derive(Clone, Copy, PartialEq, Debug)]
+    pub enum SpanKind {
+        Plain,
+        Comment,
+        Str,
+        Keyword,
+        Number,
+    }
+
+    const KEYWORDS: &[&str] = &[
+        "fn",
+        "let",
+        "mut",
+        "pub",
+        "struct",
+        "enum",
+        "impl",
+        "trait",
+        "use",
+        "mod",
+        "const",
+        "static",
+        "if",
+        "else",
+        "match",
+        "for",
+        "while",
+        "loop",
+        "return",
+        "in",
+        "move",
+        "ref",
+        "where",
+        "type",
+        "async",
+        "await",
+        "self",
+        "Self",
+        "true",
+        "false",
+        "function",
+        "end",
+        "local",
+        "then",
+        "do",
+        "class",
+        "extends",
+        "var",
+        "new",
+        "void",
+        "int",
+        "string",
+        "bool",
+        "def",
+        "import",
+        "from",
+        "print",
+        "nil",
+        "null",
+        "undefined",
+    ];
+
+    /// Split one source line into highlight spans (byte ranges + kind).
+    /// Handles // and -- line comments, # comments at line start, quoted
+    /// strings with backslash escapes, numbers, and a keyword set shared
+    /// by the languages snippets are usually written in.
+    pub fn highlight_spans(line: &str) -> Vec<(usize, usize, SpanKind)> {
+        let b = line.as_bytes();
+        let mut spans: Vec<(usize, usize, SpanKind)> = Vec::new();
+        fn push(spans: &mut Vec<(usize, usize, SpanKind)>, from: usize, to: usize, kind: SpanKind) {
+            if to > from {
+                if let Some(last) = spans.last_mut() {
+                    if last.2 == kind && last.1 == from {
+                        last.1 = to;
+                        return;
+                    }
+                }
+                spans.push((from, to, kind));
+            }
+        }
+        let mut i = 0usize;
+        let mut plain_from = 0usize;
+        while i < b.len() {
+            let c = b[i] as char;
+            let comment = (c == '/' && i + 1 < b.len() && b[i + 1] == b'/')
+                || (c == '-' && i + 1 < b.len() && b[i + 1] == b'-')
+                || (c == '#' && line[..i].trim().is_empty());
+            if comment {
+                push(&mut spans, plain_from, i, SpanKind::Plain);
+                push(&mut spans, i, b.len(), SpanKind::Comment);
+                return spans;
+            }
+            if c == '"' || c == '\'' || c == '`' {
+                push(&mut spans, plain_from, i, SpanKind::Plain);
+                let quote = b[i];
+                let mut j = i + 1;
+                while j < b.len() {
+                    if b[j] == b'\\' {
+                        j += 2;
+                        continue;
+                    }
+                    if b[j] == quote {
+                        j += 1;
+                        break;
+                    }
+                    j += 1;
+                }
+                let end = j.min(b.len());
+                push(&mut spans, i, end, SpanKind::Str);
+                i = end;
+                plain_from = end;
+                continue;
+            }
+            if c.is_ascii_digit()
+                && (i == 0 || (!(b[i - 1] as char).is_alphanumeric() && b[i - 1] != b'_'))
+            {
+                push(&mut spans, plain_from, i, SpanKind::Plain);
+                let mut j = i;
+                while j < b.len()
+                    && ((b[j] as char).is_alphanumeric() || b[j] == b'.' || b[j] == b'_')
+                {
+                    j += 1;
+                }
+                push(&mut spans, i, j, SpanKind::Number);
+                i = j;
+                plain_from = j;
+                continue;
+            }
+            if c.is_alphabetic() || c == '_' {
+                let mut j = i;
+                while j < b.len() && ((b[j] as char).is_alphanumeric() || b[j] == b'_') {
+                    j += 1;
+                }
+                if KEYWORDS.contains(&&line[i..j]) {
+                    push(&mut spans, plain_from, i, SpanKind::Plain);
+                    push(&mut spans, i, j, SpanKind::Keyword);
+                    plain_from = j;
+                }
+                i = j;
+                continue;
+            }
+            i += 1;
+        }
+        push(&mut spans, plain_from, b.len(), SpanKind::Plain);
+        spans
+    }
 
     impl App {
         pub fn new(lock: Option<InstanceLock>) -> Result<App, String> {
@@ -976,22 +1132,23 @@ mod gui {
                 let mut ly = self.code_rect.top + u(6.0) - self.code.scroll_y;
                 for line in self.code.text.split('\n') {
                     if ly + line_h > self.code_rect.top && ly < self.code_rect.bottom {
-                        let trimmed = line.trim_start();
-                        let color = if trimmed.starts_with("//")
-                            || trimmed.starts_with('#')
-                            || trimmed.starts_with("--")
-                        {
-                            pal.faint
-                        } else {
-                            pal.text
-                        };
-                        let rect = RectF::new(
-                            self.code_rect.left + u(8.0),
-                            ly,
-                            self.code_rect.right - u(4.0),
-                            ly + line_h,
-                        );
-                        t.draw_text(line, f, rect, color);
+                        let mut sx = self.code_rect.left + u(8.0);
+                        for (from, to, kind) in highlight_spans(line) {
+                            let seg = &line[from..to];
+                            let color = match kind {
+                                SpanKind::Comment => pal.faint,
+                                SpanKind::Str => pal.string,
+                                SpanKind::Keyword => pal.keyword,
+                                SpanKind::Number => pal.number,
+                                SpanKind::Plain => pal.text,
+                            };
+                            let rect =
+                                RectF::new(sx, ly, self.code_rect.right - u(4.0), ly + line_h);
+                            t.draw_text(seg, f, rect, color);
+                            if let Ok(m) = d.text_layout(seg, f, 100000.0, line_h) {
+                                sx += m.metrics().width_including_trailing_whitespace;
+                            }
+                        }
                     }
                     ly += line_h;
                 }
