@@ -11,14 +11,14 @@
 //! - ID2D1Factory: 14 = CreateHwndRenderTarget.
 //! - ID2D1RenderTarget (after GetFactory=3): 8 = CreateSolidColorBrush,
 //!   15 = DrawLine, 16 = DrawRectangle, 17 = FillRectangle,
-//!   20 = DrawEllipse, 21 = FillEllipse, 27 = DrawText, 28 = DrawTextLayout,
-//!   30 = SetTransform, 45 = Clear, 46 = BeginDraw, 47 = EndDraw,
-//!   51 = GetSize. ID2D1HwndRenderTarget adds 55 = Resize.
+//!   20 = DrawEllipse, 21 = FillEllipse, 27 = DrawBitmap, 28 = DrawText,
+//!   29 = DrawTextLayout, 46 = Clear, 47 = BeginDraw, 48 = EndDraw,
+//!   52 = GetSize. ID2D1HwndRenderTarget adds 57 = Resize.
 //! - ID2D1SolidColorBrush (Brush: 4..7): 8 = SetColor.
 //! - IDWriteFactory: 15 = CreateTextFormat, 18 = CreateTextLayout.
 //! - IDWriteTextLayout (TextFormat ends at 27): 28 = SetMaxWidth,
-//!   29 = SetMaxHeight, 58 = GetMetrics, 63 = HitTestPoint,
-//!   64 = HitTestTextPosition.
+//!   29 = SetMaxHeight, 45 = GetMetrics, 47 = HitTestPoint,
+//!   48 = HitTestTextPosition.
 
 #![cfg(windows)]
 
@@ -409,7 +409,7 @@ impl TextLayout {
         unsafe {
             let mut m = TextMetrics::default();
             let f: unsafe extern "system" fn(*mut c_void, *mut TextMetrics) -> Hresult =
-                slot(self.obj, 58);
+                slot(self.obj, 45);
             let _ = f(self.obj, &mut m);
             m
         }
@@ -428,7 +428,7 @@ impl TextLayout {
                 *mut i32,
                 *mut i32,
                 *mut HitTestMetrics,
-            ) -> Hresult = slot(self.obj, 63);
+            ) -> Hresult = slot(self.obj, 47);
             let _ = f(self.obj, x, y, &mut trailing, &mut inside, &mut metrics);
             (
                 metrics.text_position + if trailing != 0 { metrics.length } else { 0 },
@@ -449,7 +449,7 @@ impl TextLayout {
                 *mut f32,
                 *mut f32,
                 *mut HitTestMetrics,
-            ) -> Hresult = slot(self.obj, 64);
+            ) -> Hresult = slot(self.obj, 48);
             let _ = f(
                 self.obj,
                 position,
@@ -473,7 +473,7 @@ impl Target {
         unsafe {
             let size = SizeU { width, height };
             let f: unsafe extern "system" fn(*mut c_void, *const SizeU) -> Hresult =
-                slot(self.obj, 55);
+                slot(self.obj, 57);
             let _ = f(self.obj, &size);
         }
     }
@@ -481,14 +481,14 @@ impl Target {
         unsafe {
             // GetSize returns D2D1_SIZE_F by value (packed into a register
             // pair on x64 per the Windows ABI).
-            let f: unsafe extern "system" fn(*mut c_void) -> SizeF = slot(self.obj, 51);
+            let f: unsafe extern "system" fn(*mut c_void) -> SizeF = slot(self.obj, 52);
             let s = f(self.obj);
             (s.width, s.height)
         }
     }
     pub fn begin(&self) {
         unsafe {
-            let f: unsafe extern "system" fn(*mut c_void) = slot(self.obj, 46);
+            let f: unsafe extern "system" fn(*mut c_void) = slot(self.obj, 47);
             f(self.obj);
         }
     }
@@ -496,7 +496,7 @@ impl Target {
     pub fn end(&self) -> Result<(), Hresult> {
         unsafe {
             let f: unsafe extern "system" fn(*mut c_void, *mut u64, *mut u64) -> Hresult =
-                slot(self.obj, 47);
+                slot(self.obj, 48);
             let hr = f(self.obj, ptr::null_mut(), ptr::null_mut());
             if hr == S_OK {
                 Ok(())
@@ -507,7 +507,7 @@ impl Target {
     }
     pub fn clear(&self, color: ColorF) {
         unsafe {
-            let f: unsafe extern "system" fn(*mut c_void, *const ColorF) = slot(self.obj, 45);
+            let f: unsafe extern "system" fn(*mut c_void, *const ColorF) = slot(self.obj, 46);
             f(self.obj, &color);
         }
     }
@@ -593,7 +593,7 @@ impl Target {
                 *mut c_void,
                 u32,
                 u32,
-            ) = slot(self.obj, 27);
+            ) = slot(self.obj, 28);
             f(
                 self.obj,
                 text_w.as_ptr(),
@@ -611,7 +611,7 @@ impl Target {
         self.with_brush(color, |brush| unsafe {
             let origin = Point2F { x, y };
             let f: unsafe extern "system" fn(*mut c_void, Point2F, *mut c_void, *mut c_void, u32) =
-                slot(self.obj, 28);
+                slot(self.obj, 29);
             f(self.obj, origin, layout.obj, brush, 0);
         });
     }
